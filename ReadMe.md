@@ -1,25 +1,25 @@
 ﻿# PortalGun.HKMP
 
-HKMP multiplayer support for [PortalGun](../PortalGun).
+Lets you play PortalGun with HKMP.
 
-## Features
+## What it does
 
-- Every player sees the other players' portals in the room they are in.
-- Every player gets their own pair of portal colors. The host keeps the classic blue and orange.
-- Anyone can walk through anyone's portals. Enemies and projectiles use every portal too.
-- **Private Portals** (set by the host in the PortalGun menu): players can only enter their own portals.
-- Players who join later receive the portals that are already placed.
+- You see other players' portals in the room you're in, and everyone gets their own colors.
+- Anyone can use anyone's portals. Enemies and projectiles use all of them too.
+- The host can turn on Private Portals in the PortalGun menu. Then players can only go through their own portals. Enemies and projectiles still use all of them.
+- People who join late see the portals that are already there.
 
 ## Requirements
 
 - PortalGun
 - HKMP
 
-All players need both mods and this addon installed. The server must be hosted from inside the game (HKMP's "Host" button). The standalone HKMP server is not supported.
+Everyone needs PortalGun, HKMP and this addon, same versions. Host from inside the game. The standalone HKMP server doesn't work with it.
 
-## Known limitations
+## Known issues
 
-- A pair whose second portal is in another room only works for its owner.
+- A pair split across two rooms only works for the player who placed it.
+- Enemy memory from PortalGun isn't shared. Only the player who moved an enemy sees it remembered.
 
 ## Credits
 
