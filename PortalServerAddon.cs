@@ -19,6 +19,7 @@ namespace PortalGun.HKMP
         private readonly SeqFilter seqFilter = new();
         private readonly Dictionary<(ushort player, bool blue), PortalEvent> placed = new();
         private readonly Dictionary<ushort, GunState> guns = new();
+        private readonly Dictionary<ushort, byte> colorSlots = new();
 
         public override void Initialize(IServerApi serverApi)
         {
@@ -30,8 +31,8 @@ namespace PortalGun.HKMP
             receiver.RegisterPacketHandler<GunState>(PortalServerPacket.GunState, OnGunState);
             receiver.RegisterPacketHandler<GunShot>(PortalServerPacket.GunShots, OnGunShot);
 
-            serverApi.ServerManager.PlayerDisconnectEvent += player => ForgetPlayer(player.Id);
-            PortalSync.HostSettingsChanged += SendSessionToEveryone;
+            serverApi.ServerManager.PlayerDisconnectEvent += player => OnPlayerLeft(player.Id);
+            PortalSync.HostSettingsChanged += () => SendSessionToEveryone();
         }
 
         private static IPacketData CreatePacket(PortalServerPacket id)
@@ -54,7 +55,8 @@ namespace PortalGun.HKMP
         private void OnHello(ushort player)
         {
             ForgetDisconnectedPlayers();
-            SendSession(player);
+            GiveColorSlot(player);
+            SendSessionToEveryone();
 
             foreach (var pair in placed)
             {
@@ -125,33 +127,65 @@ namespace PortalGun.HKMP
             }
         }
 
+        private void OnPlayerLeft(ushort player)
+        {
+            ForgetPlayer(player);
+            SendSessionToEveryone(except: player);
+        }
+
         private void ForgetPlayer(ushort player)
         {
             seqFilter.Forget(player);
             placed.Remove((player, true));
             placed.Remove((player, false));
             guns.Remove(player);
+            colorSlots.Remove(player);
         }
 
         private void ForgetDisconnectedPlayers()
         {
             var connected = new HashSet<ushort>(ConnectedPlayers());
-            List<ushort> gone = placed.Keys.Select(key => key.player).Where(player => !connected.Contains(player)).Distinct().ToList();
 
-            foreach (ushort player in gone)
-                ForgetPlayer(player);
+            var known = new HashSet<ushort>();
+            foreach (var key in placed.Keys)
+                known.Add(key.player);
+            foreach (ushort player in guns.Keys)
+                known.Add(player);
+            foreach (ushort player in colorSlots.Keys)
+                known.Add(player);
+
+            foreach (ushort player in known)
+            {
+                if (!connected.Contains(player))
+                    ForgetPlayer(player);
+            }
+        }
+
+        private void GiveColorSlot(ushort player)
+        {
+            if (colorSlots.ContainsKey(player))
+                return;
+
+            byte slot = 0;
+            while (colorSlots.ContainsValue(slot))
+                slot++;
+
+            colorSlots[player] = slot;
         }
 
         private IEnumerable<ushort> ConnectedPlayers() => ServerApi.ServerManager.Players.Select(player => player.Id);
 
         #region НАСТРОЙКИ ХОСТА
-        private void SendSessionToEveryone()
+        private void SendSessionToEveryone(ushort? except = null)
         {
             if (!ServerApi.NetServer.IsStarted)
                 return;
 
             foreach (ushort player in ConnectedPlayers())
-                SendSession(player);
+            {
+                if (player != except)
+                    SendSession(player);
+            }
         }
 
         private void SendSession(ushort player)
@@ -159,7 +193,8 @@ namespace PortalGun.HKMP
             var session = new SessionInfo
             {
                 YourId = player,
-                PrivatePortals = PortalGunMod.GS.PrivatePortals
+                PrivatePortals = PortalGunMod.GS.PrivatePortals,
+                ColorSlots = new Dictionary<ushort, byte>(colorSlots)
             };
             sender.SendSingleData(PortalClientPacket.Session, session, player);
         }

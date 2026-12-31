@@ -1,4 +1,5 @@
-﻿using Hkmp.Networking.Packet;
+﻿using System.Collections.Generic;
+using Hkmp.Networking.Packet;
 
 namespace PortalGun.HKMP.Network
 {
@@ -80,6 +81,7 @@ namespace PortalGun.HKMP.Network
     {
         public ushort YourId;
         public bool PrivatePortals;
+        public Dictionary<ushort, byte> ColorSlots = new();
 
         public bool IsReliable => true;
         public bool DropReliableDataIfNewerExists => true;
@@ -88,12 +90,27 @@ namespace PortalGun.HKMP.Network
         {
             packet.Write(YourId);
             packet.Write(PrivatePortals);
+
+            packet.Write((ushort)ColorSlots.Count);
+            foreach (var pair in ColorSlots)
+            {
+                packet.Write(pair.Key);
+                packet.Write(pair.Value);
+            }
         }
 
         public void ReadData(IPacket packet)
         {
             YourId = packet.ReadUShort();
             PrivatePortals = packet.ReadBool();
+
+            ColorSlots.Clear();
+            ushort count = packet.ReadUShort();
+            for (int i = 0; i < count; i++)
+            {
+                ushort player = packet.ReadUShort();
+                ColorSlots[player] = packet.ReadByte();
+            }
         }
     }
 

@@ -24,6 +24,7 @@ namespace PortalGun.HKMP
         private readonly HashSet<ushort> knownPlayers = new();
         private ushort? myId;
         private uint nextSeq = 1;
+        private readonly Dictionary<ushort, byte> colorSlots = new();
         private RemoteGuns remoteGuns;
 
         public override void Initialize(IClientApi clientApi)
@@ -85,6 +86,7 @@ namespace PortalGun.HKMP
             knownPlayers.Clear();
             seqFilter.Clear();
             myId = null;
+            colorSlots.Clear();
             remoteGuns?.ForgetAll();
 
             PortalRules.PrivatePortals = false;
@@ -95,6 +97,11 @@ namespace PortalGun.HKMP
         {
             myId = session.YourId;
             PortalRules.PrivatePortals = session.PrivatePortals;
+
+            colorSlots.Clear();
+            foreach (var pair in session.ColorSlots)
+                colorSlots[pair.Key] = pair.Value;
+
             PortalColors.SetProvider(ColorFor);
         }
 
@@ -230,15 +237,24 @@ namespace PortalGun.HKMP
 
         private Color ColorFor(string owner, bool blue)
         {
-            int slot = owner == PortalRecord.LocalOwner ? (myId ?? 0) : SlotOf(owner);
-            return PlayerColors.For(slot, blue);
+            ushort? player = owner == PortalRecord.LocalOwner ? myId : PlayerOf(owner);
+            return PlayerColors.For(SlotOf(player), blue);
         }
 
-        private static int SlotOf(string owner)
+        private int SlotOf(ushort? player)
+        {
+            if (player == null)
+                return 0;
+            if (colorSlots.TryGetValue(player.Value, out byte slot))
+                return slot;
+            return player.Value;
+        }
+
+        private static ushort? PlayerOf(string owner)
         {
             if (owner != null && owner.StartsWith(OwnerPrefix) && ushort.TryParse(owner.Substring(OwnerPrefix.Length), out ushort player))
                 return player;
-            return 0;
+            return null;
         }
         #endregion ЦВЕТА
     }
