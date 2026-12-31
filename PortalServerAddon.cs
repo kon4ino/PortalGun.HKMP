@@ -18,6 +18,7 @@ namespace PortalGun.HKMP
         private IServerAddonNetworkSender<PortalClientPacket> sender;
         private readonly SeqFilter seqFilter = new();
         private readonly Dictionary<(ushort player, bool blue), PortalEvent> placed = new();
+        private readonly Dictionary<ushort, GunState> guns = new();
 
         public override void Initialize(IServerApi serverApi)
         {
@@ -25,7 +26,9 @@ namespace PortalGun.HKMP
 
             var receiver = serverApi.NetServer.GetNetworkReceiver<PortalServerPacket>(this, CreatePacket);
             receiver.RegisterPacketHandler<Hello>(PortalServerPacket.Hello, (player, _) => OnHello(player));
-            receiver.RegisterPacketHandler<PacketDataCollection<PortalEvent>>(PortalServerPacket.PortalEvents, OnPortalEvents);
+            receiver.RegisterPacketHandler<PortalEvent>(PortalServerPacket.PortalEvents, OnPortalEvent);
+            receiver.RegisterPacketHandler<GunState>(PortalServerPacket.GunState, OnGunState);
+            receiver.RegisterPacketHandler<GunShot>(PortalServerPacket.GunShots, OnGunShot);
 
             serverApi.ServerManager.PlayerDisconnectEvent += player => ForgetPlayer(player.Id);
             PortalSync.HostSettingsChanged += SendSessionToEveryone;
@@ -39,6 +42,10 @@ namespace PortalGun.HKMP
                     return new Hello();
                 case PortalServerPacket.PortalEvents:
                     return new PacketDataCollection<PortalEvent>();
+                case PortalServerPacket.GunState:
+                    return new GunState();
+                case PortalServerPacket.GunShots:
+                    return new PacketDataCollection<GunShot>();
                 default:
                     return null;
             }
@@ -54,21 +61,44 @@ namespace PortalGun.HKMP
                 if (pair.Key.player != player)
                     sender.SendCollectionData(PortalClientPacket.PortalEvents, pair.Value, player);
             }
-        }
 
-        private void OnPortalEvents(ushort player, PacketDataCollection<PortalEvent> events)
-        {
-            ushort[] others = ConnectedPlayers().Where(id => id != player).ToArray();
-
-            foreach (PortalEvent portalEvent in events.DataInstances.OfType<PortalEvent>())
+            foreach (var pair in guns)
             {
-                portalEvent.PlayerId = player;
-                Remember(portalEvent);
-
-                if (others.Length > 0)
-                    sender.SendCollectionData(PortalClientPacket.PortalEvents, portalEvent, others);
+                if (pair.Key != player)
+                    sender.SendCollectionData(PortalClientPacket.GunState, pair.Value, player);
             }
         }
+
+        private void OnPortalEvent(ushort player, PortalEvent portalEvent)
+        {
+            portalEvent.PlayerId = player;
+            Remember(portalEvent);
+
+            ushort[] others = ConnectedPlayers().Where(id => id != player).ToArray();
+            if (others.Length > 0)
+                sender.SendCollectionData(PortalClientPacket.PortalEvents, portalEvent, others);
+        }
+
+        private void OnGunState(ushort player, GunState state)
+        {
+            state.PlayerId = player;
+            guns[player] = state;
+
+            ushort[] others = OthersThan(player);
+            if (others.Length > 0)
+                sender.SendCollectionData(PortalClientPacket.GunState, state, others);
+        }
+
+        private void OnGunShot(ushort player, GunShot shot)
+        {
+            shot.PlayerId = player;
+
+            ushort[] others = OthersThan(player);
+            if (others.Length > 0)
+                sender.SendCollectionData(PortalClientPacket.GunShots, shot, others);
+        }
+
+        private ushort[] OthersThan(ushort player) => ConnectedPlayers().Where(id => id != player).ToArray();
 
         private void Remember(PortalEvent portalEvent)
         {
@@ -100,6 +130,7 @@ namespace PortalGun.HKMP
             seqFilter.Forget(player);
             placed.Remove((player, true));
             placed.Remove((player, false));
+            guns.Remove(player);
         }
 
         private void ForgetDisconnectedPlayers()

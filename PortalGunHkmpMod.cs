@@ -9,12 +9,12 @@ namespace PortalGun.HKMP
     public class PortalGunHkmpMod : Mod
     {
         internal const string AddonName = "PortalGun";
-        internal const string AddonVersion = "1.0.0";
+        internal const string AddonVersion = "1.1.0";
 
         private static bool registered;
 
         public PortalGunHkmpMod() : base("PortalGun.HKMP") { }
-        public override string GetVersion() => "1.0.0.0";
+        public override string GetVersion() => "1.1.0.0";
 
         public override void Initialize()
         {

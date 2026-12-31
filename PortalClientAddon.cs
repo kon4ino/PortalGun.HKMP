@@ -24,6 +24,7 @@ namespace PortalGun.HKMP
         private readonly HashSet<ushort> knownPlayers = new();
         private ushort? myId;
         private uint nextSeq = 1;
+        private RemoteGuns remoteGuns;
 
         public override void Initialize(IClientApi clientApi)
         {
@@ -31,7 +32,9 @@ namespace PortalGun.HKMP
 
             var receiver = clientApi.NetClient.GetNetworkReceiver<PortalClientPacket>(this, CreatePacket);
             receiver.RegisterPacketHandler<SessionInfo>(PortalClientPacket.Session, OnSession);
-            receiver.RegisterPacketHandler<PacketDataCollection<PortalEvent>>(PortalClientPacket.PortalEvents, OnPortalEvents);
+            receiver.RegisterPacketHandler<PortalEvent>(PortalClientPacket.PortalEvents, Apply);
+            receiver.RegisterPacketHandler<GunState>(PortalClientPacket.GunState, OnGunState);
+            receiver.RegisterPacketHandler<GunShot>(PortalClientPacket.GunShots, OnGunShot);
 
             clientApi.ClientManager.ConnectEvent += OnConnect;
             clientApi.ClientManager.DisconnectEvent += OnDisconnect;
@@ -40,6 +43,9 @@ namespace PortalGun.HKMP
             PortalSync.LocalPlaced += OnLocalPlaced;
             PortalSync.LocalRemoved += OnLocalRemoved;
             PortalSync.LocalCleared += OnLocalCleared;
+
+            RemoteGuns.LocalStateChanged += OnLocalGunState;
+            RemoteGuns.LocalShot += OnLocalShot;
         }
 
         private static IPacketData CreatePacket(PortalClientPacket id)
@@ -50,6 +56,10 @@ namespace PortalGun.HKMP
                     return new SessionInfo();
                 case PortalClientPacket.PortalEvents:
                     return new PacketDataCollection<PortalEvent>();
+                case PortalClientPacket.GunState:
+                    return new PacketDataCollection<GunState>();
+                case PortalClientPacket.GunShots:
+                    return new PacketDataCollection<GunShot>();
                 default:
                     return null;
             }
@@ -59,6 +69,9 @@ namespace PortalGun.HKMP
         private void OnConnect()
         {
             Send(() => sender.SendSingleData(PortalServerPacket.Hello, new Hello()));
+
+            remoteGuns = RemoteGuns.Create(ClientApi.ClientManager, OwnerOf);
+            remoteGuns.ResendLocalState();
 
             foreach (PortalRecord record in PortalManager.Records.Where(record => record.IsLocal).ToList())
                 OnLocalPlaced(record);
@@ -72,6 +85,7 @@ namespace PortalGun.HKMP
             knownPlayers.Clear();
             seqFilter.Clear();
             myId = null;
+            remoteGuns?.ForgetAll();
 
             PortalRules.PrivatePortals = false;
             PortalColors.SetProvider(null);
@@ -89,6 +103,7 @@ namespace PortalGun.HKMP
             PortalManager.ClearRemoteRecords(OwnerOf(player));
             seqFilter.Forget(player);
             knownPlayers.Remove(player);
+            remoteGuns?.Forget(player);
         }
         #endregion ПОДКЛЮЧЕНИЕ
 
@@ -138,12 +153,6 @@ namespace PortalGun.HKMP
         #endregion МОИ ПОРТАЛЫ
 
         #region ЧУЖИЕ ПОРТАЛЫ
-        private void OnPortalEvents(PacketDataCollection<PortalEvent> events)
-        {
-            foreach (PortalEvent portalEvent in events.DataInstances.OfType<PortalEvent>())
-                Apply(portalEvent);
-        }
-
         private void Apply(PortalEvent portalEvent)
         {
             ushort player = portalEvent.PlayerId;
@@ -189,6 +198,32 @@ namespace PortalGun.HKMP
             };
         }
         #endregion ЧУЖИЕ ПОРТАЛЫ
+
+        #region ПУШКА
+        private void OnLocalGunState(GunState state)
+        {
+            Send(() => sender.SendSingleData(PortalServerPacket.GunState, state));
+        }
+
+        private void OnLocalShot(GunShot shot)
+        {
+            Send(() => sender.SendCollectionData(PortalServerPacket.GunShots, shot));
+        }
+
+        private void OnGunState(GunState state)
+        {
+            if (state.PlayerId == myId)
+                return;
+            remoteGuns?.SetState(state);
+        }
+
+        private void OnGunShot(GunShot shot)
+        {
+            if (shot.PlayerId == myId)
+                return;
+            remoteGuns?.Fire(shot);
+        }
+        #endregion ПУШКА
 
         #region ЦВЕТА
         private static string OwnerOf(ushort player) => OwnerPrefix + player;
